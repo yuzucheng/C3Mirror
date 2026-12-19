@@ -1,0 +1,1 @@
+The Gradle launcher and wrapper (gradlew and gradle/wrapper) are distributed under the Apache License 2.0. See [LICENSE](gradle/LICENSE) and [NOTICE](gradle/NOTICE). The MIT license at the repository root applies to the project code. External SDKs, openpilot and system libraries remain under their own licenses.
