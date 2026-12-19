@@ -111,6 +111,7 @@ final class StreamLink {
         SSLSocket s = (SSLSocket) ctx.getSocketFactory().createSocket();
         s.setTcpNoDelay(true);
         try { s.setTrafficClass(0x10); s.setReceiveBufferSize(262144); } catch (Exception ignored) {}
+        socket = s;
         s.connect(new InetSocketAddress(host, 8743), 3000);
         s.setSoTimeout(readTimeoutMs);
         s.startHandshake();
@@ -223,6 +224,14 @@ final class StreamLink {
                 }
             }
             if (!closed) uiStatus("retry", false);
+        } catch (java.net.ConnectException e) {
+            Throwable cause = e;
+            while (cause.getCause() != null && cause.getCause() != cause) cause = cause.getCause();
+            boolean refused = cause instanceof android.system.ErrnoException
+                    && ((android.system.ErrnoException)cause).errno == android.system.OsConstants.ECONNREFUSED;
+            if (!closed) uiStatus(refused ? "refused" : "unreachable", false);
+        } catch (java.net.SocketTimeoutException e) {
+            if (!closed) uiStatus("unreachable", false);
         } catch (SSLHandshakeException e) {
             if (!closed) uiStatus("auth", false);
         } catch (Exception e) {

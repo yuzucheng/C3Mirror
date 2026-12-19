@@ -51,6 +51,7 @@ public class MainActivity extends Activity {
     private CheckBox auto, autoOff;
 
     private StreamLink link;
+    private boolean manualAttempt;
     private NsdManager nsd;
     private NsdManager.DiscoveryListener search;
     private boolean wanted, running, connecting, finger, screenOff, muted, surfaceReady;
@@ -230,7 +231,7 @@ public class MainActivity extends Activity {
         addRow(list, options, 44);
 
         LinearLayout actions = new LinearLayout(this);
-        actions.addView(button("连接屏幕", this::connect), new LinearLayout.LayoutParams(0, -1, 1f));
+        actions.addView(button("连接屏幕", () -> { manualAttempt = true; connect(); }), new LinearLayout.LayoutParams(0, -1, 1f));
         TextView webBtn = button("Carrot :7000", this::openCarrot);
         webBtn.setBackground(box(Color.rgb(30, 61, 78)));
         webBtn.setTextColor(MINT);
@@ -239,7 +240,10 @@ public class MainActivity extends Activity {
         actions.addView(webBtn, wbLp);
         addRow(list, actions, 48);
 
-        addRow(list, label("投屏时点「熄屏」关闭 C3 屏幕，长按状态进入小窗。", 13, Color.LTGRAY), 28);
+        TextView setup = label("首次安装  ·  旧 CP / SP 设备端设置  ›", 14, MINT);
+        setup.setOnClickListener(v -> openSetup());
+        setup.setGravity(Gravity.CENTER);
+        addRow(list, setup, 44);
         panel.addView(list);
         root.addView(panel, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
@@ -332,6 +336,25 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void openSetup() {
+        String ip = host.getText().toString().trim();
+        if (!CarrotActivity.localAddress(ip)) {
+            status.setText("请先输入 C3 的局域网 IP");
+            return;
+        }
+        stopSearch();
+        showPanel("请在停车熄火后操作");
+        startActivityForResult(new Intent(this, SetupActivity.class).putExtra("ip", ip), 8743);
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == 8743 && result == RESULT_OK) {
+            wanted = true;
+            if (running && link == null) connect();
+        }
+    }
+
     private void connect() {
         stopSearch();
         String ip = host.getText().toString().trim();
@@ -339,6 +362,8 @@ public class MainActivity extends Activity {
             showPanel("请检查 C3 的局域网 IPv4 地址");
             return;
         }
+        final boolean first = manualAttempt && !prefs.contains("tls." + ip);
+        manualAttempt = false;
         wanted = true;
         connecting = true;
         pendingVideo = 0;
@@ -359,6 +384,20 @@ public class MainActivity extends Activity {
                 ip, prefs, q, clientId(), autoOff.isChecked(), new StreamLink.Listener() {
             @Override public void onStatus(String value, boolean off) {
                 switch (value) {
+                    case "refused":
+                        if (!first) { retry(); break; }
+                        showPanel("投屏服务尚未启动");
+                        new android.app.AlertDialog.Builder(MainActivity.this)
+                            .setTitle("未连接到投屏服务")
+                            .setMessage(ip + " 拒绝了连接。刚开机可稍后重试。旧 CP 或 SP 可在停车后由机主授权安装内置组件。")
+                            .setNegativeButton("返回", null)
+                            .setNeutralButton("重试", (d, i) -> { manualAttempt = true; connect(); })
+                            .setPositiveButton("首次设置", (d, i) -> openSetup()).show();
+                        break;
+                    case "unreachable":
+                        if (first) showPanel("请检查 IP、热点隔离或设备状态");
+                        else retry();
+                        break;
                     case "retry": retry(); break;
                     case "busy": showPanel("C3 正在投屏，请先断开原设备再连接"); break;
                     case "auth": showPanel("证书校验失败，请确认连接到本机 C3"); break;
